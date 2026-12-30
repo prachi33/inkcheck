@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Inkcheck · Contrast lab</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f6f5ee;color:#182f32;font:17px/1.5 system-ui}main{max-width:860px;margin:auto;padding:6vh 5%}header{display:flex;justify-content:space-between;border-bottom:1px solid;padding-bottom:14px;font:bold 13px monospace;letter-spacing:2px}h1{font:normal clamp(42px,8vw,76px)/1 Georgia;letter-spacing:-2px;margin:44px 0 14px}p{margin:8px 0 26px}section,article{padding:24px;background:white;border-radius:18px;margin:16px 0}label,small{font-size:14px;font-weight:600}input,button{font:inherit;border:1px solid #bbc7c6;border-radius:9px;padding:11px;background:white;color:inherit;max-width:100%}button{background:#164d48;color:white;cursor:pointer;border:0;padding:12px 19px}button:hover{background:#236b64}button:disabled{opacity:.5}div{display:flex;gap:14px;align-items:center;flex-wrap:wrap}output{display:block}footer{font:13px monospace;margin-top:36px}strong{font-size:22px}
+input[type=color]{width:60px;height:49px;padding:4px}input[type=text]{width:110px;font-family:monospace}article{padding:40px}h2{font:normal 44px Georgia;margin:0}#score{font:54px Georgia}#results{justify-content:space-between}aside{padding:10px 0}
+</style>
+<main>
+<header>INKCHECK <span>01 / COLOR</span></header>
+<h1>Can you read it?</h1>
+<p>Check a text and background pair against WCAG AA contrast thresholds.</p>
+<section>
+<div id="controls"></div>
+<aside id="error" role="alert"></aside>
+<div><button id="swap">Swap colors</button><button id="fix">Find a passing text color</button></div>
+</section>
+<article id="preview">
+<h2>Late afternoon</h2>
+<p>The last ferry leaves the island at five.</p>
+<small>Gate 04 · Upper deck</small>
+</article>
+<section aria-live="polite">
+<div id="results"><output id="score"></output><output id="normal"></output><output id="large"></output></div>
+<small>Normal text needs 4.5:1. Large text needs 3:1. Results use the unrounded ratio.</small>
+</section>
+<footer>INKCHECK / Local color lab · No data leaves this page</footer>
+</main>
+<script>
+const el = id => document.getElementById(id);
+function luminance(hex) {
+  const channels = hex.slice(1).match(/../g).map(pair => {
+    const c = parseInt(pair,16)/255;
+    return c <= .04045 ? c/12.92 : ((c+.055)/1.055)**2.4;
+  });
+  return channels.reduce((sum,c,i) => sum+c*[.2126,.7152,.0722][i],0);
+}
+function ratio(a,b) {
+  const x=luminance(a), y=luminance(b);
+  return (Math.max(x,y)+.05)/(Math.min(x,y)+.05);
+}
+// Try progressively stronger blends toward black and white.
+function suggest(a,b) {
+  for(let step=0;step<=255;step++) {
+    for(const end of [0,255]) {
+      const value='#'+a.slice(1).match(/../g).map(pair =>
+        Math.round(parseInt(pair,16)*(1-step/255)+end*step/255)
+          .toString(16).padStart(2,'0')).join('');
+      if(ratio(value,b)>=4.5) return value;
+    }
+  }
+}
+function render(){
+  const a=el('ink').value, b=el('paper').value;
+  const valid=[a,b].every(s=>/^#[0-9a-f]{6}$/i.test(s));
+  el('error').textContent=valid?'':'Enter six hex digits after #, for example #123456.';
+  el('preview').hidden=el('results').parentElement.hidden=!valid;
+  el('fix').disabled=el('swap').disabled=!valid;
+  if(!valid) return;
+  el('inkPicker').value=a;
+  el('paperPicker').value=b;
+  Object.assign(el('preview').style,{color:a,background:b});
+  const r=ratio(a,b);
+  el('score').textContent=r.toFixed(2)+':1';
+  el('normal').textContent='Normal · '+(r>=4.5?'Pass':'Fail');
+  el('large').textContent='Large · '+(r>=3?'Pass':'Fail');
+  el('fix').disabled=r>=4.5;
+}
+for(const [id,label,value] of [['ink','Text','#976052'],['paper','Background','#fff0ce']]){
+  el('controls').insertAdjacentHTML('beforeend','<label for="'+id+'">'+label+'</label><input type="color" aria-label="'+label+' picker" id="'+id+'Picker"><input type="text" maxlength="7" id="'+id+'" value="'+value+'">');
+  el(id+'Picker').oninput=e=>{el(id).value=e.target.value;render()};
+  el(id).oninput=render;
+}
+el('swap').onclick=()=>{
+  [el('ink').value,el('paper').value]=[el('paper').value,el('ink').value];
+  render();
+};
+el('fix').onclick=()=>{
+  el('ink').value=suggest(el('ink').value,el('paper').value);
+  render();
+};
+render();
+</script>
+</html>
